@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Open 3D globe for Texas siting and land work: historical aerial imagery, parcels, surveys, wells, pipelines, transmission, the ERCOT interconnection queue, KMZ import.">
 <title>Texas Earth</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cesium@1.147.0/Build/Cesium/Widgets/widgets.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -110,10 +111,17 @@ body.timed .cesium-viewer-animationContainer{bottom:34px}
   </div></details>
 
   <details open><summary>Energy &amp; land</summary><div class="sec">
+   <div class="lay"><input type="checkbox" id="q_on"><label for="q_on">ERCOT interconnection queue</label><span class="zn" id="q_n"></span></div>
+   <div id="qf" class="sec" hidden style="padding:0 0 4px 26px">
+    <div class="row"><select id="q_tech" aria-label="Technology"><option value="">All technologies</option><option>Battery</option><option>Solar PV</option><option>Wind</option><option value="gas">Gas</option><option value="other">Other</option></select>
+     <select id="q_stage" aria-label="Stage"><option value="">All stages</option><option value="ia">IA signed</option><option value="fis">FIS complete</option><option value="noia">No IA yet</option><option value="energ">Energized</option></select></div>
+    <div class="row"><span class="note">Min MW</span><input type="text" id="q_mw" inputmode="numeric" value="0" style="width:80px;flex:none"><span class="note" id="q_sum"></span></div>
+    <p class="note" id="q_meta"></p>
+   </div>
    <div class="lay" id="vec"></div>
    <div class="lay" id="ovl2"></div>
    <div class="legend" id="legend"></div>
-   <p class="note">Grid data: HIFLD transmission lines (via DOE NETL, 2025 update) and substations (2021 edition), EIA power plants (EIA-860). Public datasets lag reality and omit some lines and stations, so confirm with the utility or ISO before relying on them. Wells, pipelines and surveys draw from about 1:100,000 inward.</p>
+   <p class="note">ERCOT queue: ERCOT GIS Report, refreshed monthly; projects placed at their POI substation by name match where it is in HIFLD or OpenStreetMap, otherwise at the county center. Grid data: HIFLD transmission lines (via DOE NETL, 2025 update) and substations (2021 edition), EIA power plants (EIA-860). Public datasets lag reality and omit some lines and stations, so confirm with the utility or ISO before relying on them. Wells, pipelines and surveys draw from about 1:100,000 inward.</p>
   </div></details>
 
   <details><summary>Terrain</summary><div class="sec">
@@ -386,7 +394,7 @@ const VEC = {
 const vec = {};
 function vecRow(id){ const v = VEC[id]; return `<input type="checkbox" id="v_${id}"><label for="v_${id}">${esc(v.label)}</label><span class="zn" id="vz_${id}"></span>`; }
 $('#vec').innerHTML = Object.keys(VEC).map(vecRow).join('');
-$('#legend').innerHTML = KV.map(k => `<span><i style="background:${k[1]}"></i>${k[3]}</span>`).join('') +
+$('#legend').innerHTML = '<span style="width:100%;color:var(--ink)">Lines by voltage · plants and queue by type</span>' + KV.map(k => `<span><i style="background:${k[1]}"></i>${k[3]}</span>`).join('') +
   ['solar', 'wind', 'batteries', 'natural gas', 'coal', 'nuclear'].map(f => `<span><i class="d" style="background:${FUEL[f]}"></i>${f}</span>`).join('');
 const fmtAttr = (k, v) => {
   if (v === null || v === undefined || v === '' || v === 'NOT AVAILABLE' || v === -999999 || v === 'Null') return '';
@@ -464,6 +472,71 @@ function setVec(id, on){
 }
 viewer.camera.moveEnd.addEventListener(() => Object.keys(VEC).forEach(refreshVec));
 Object.keys(VEC).forEach(id => { $('#v_' + id).onchange = e => setVec(id, e.target.checked); });
+
+/* ---------- ERCOT interconnection queue (built from ERCOT's monthly GIS Report) ---------- */
+const QURLS = ['data/ercot_queue.json', 'https://raw.githubusercontent.com/nousentllc/texas-earth/main/data/ercot_queue.json'];
+const QCOL = { Battery: '#30d158', 'Solar PV': '#ffcc00', Wind: '#5ac8fa', Nuclear: '#bf5af2' };
+const qColor = p => QCOL[p.tech] || (p.fuel === 'Gas' ? '#ff9f0a' : '#c7c7cc');
+let Q = null, qds = null;
+async function loadQueue(){
+  for (const u of QURLS) { try { const r = await fetch(u); if (r.ok) return await r.json(); } catch (_) {} }
+  throw new Error('queue data unavailable');
+}
+function qDesc(p){
+  const where = p.loc === 'county' ? `<p style="color:#a33"><b>Approximate location:</b> ${esc(p.county)} County center. The POI substation is not in public substation data (often a new switching station).</p>`
+    : `<p><b>Placed at:</b> ${esc(p.match)} ${p.loc === 'tap' ? '(tapped line; midpoint of the named stations)' : 'substation'} — matched by name; verify against the POI text.</p>`;
+  const rows = [['INR', p.inr], ['Developer / IE', p.entity], ['Technology', p.tech], ['Fuel', p.fuel], ['Capacity', p.mw != null ? p.mw + ' MW' : ''], ['County', p.county], ['CDR zone', p.zone],
+    ['Study phase', p.phase], ['POI', p.poi], ['Projected COD', p.cod], ['Screening done', p.ss_done], ['FIS requested', p.fis_req], ['FIS approved', p.fis_done],
+    ['IA signed', p.ia], ['Construction start', p.constr_start], ['Energized', p.energized], ['Synchronized', p.synced]];
+  return where + '<table>' + rows.filter(r => r[1]).map(r => `<tr><th>${esc(r[0])}</th><td>${esc(r[1])}</td></tr>`).join('') + '</table>' +
+    `<p style="color:#777">Source: ERCOT GIS Report (${esc(Q.meta.report)}). Projects are shown only after a Full Interconnection Study is requested.</p>`;
+}
+function buildQueue(){
+  qds = new C.CustomDataSource('ERCOT queue'); viewer.dataSources.add(qds);
+  const stack = {};
+  Q.projects.forEach(p => {
+    const k = p.lon + ',' + p.lat, i = stack[k] = (stack[k] || 0) + 1;      // spread projects that share a point
+    const spread = p.loc === 'county' ? 0.035 : 0.006, a = i * 2.39996, rr = i > 1 ? spread * Math.sqrt(i - 1) : 0;
+    const lon = p.lon + rr * Math.cos(a) / Math.cos(p.lat * Math.PI / 180), lat = p.lat + rr * Math.sin(a);
+    const col = C.Color.fromCssColorString(qColor(p)), approx = p.loc === 'county';
+    p._e = qds.entities.add({ name: `${p.name} — ${p.mw ?? '?'} MW ${p.tech || ''}`, description: qDesc(p), position: C.Cartesian3.fromDegrees(lon, lat),
+      point: { pixelSize: Math.min(22, 6 + Math.sqrt(Math.max(p.mw || 0, 0)) / 2.5), color: approx ? col.withAlpha(0.25) : col,
+        outlineColor: p.ia ? C.Color.WHITE : (approx ? col : C.Color.fromCssColorString('#111')), outlineWidth: p.ia ? 2.5 : 1.5,
+        heightReference: C.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Infinity },
+      label: { text: p.name, font: '500 12px Geist, sans-serif', fillColor: C.Color.WHITE, outlineColor: C.Color.BLACK, outlineWidth: 3, style: C.LabelStyle.FILL_AND_OUTLINE,
+        pixelOffset: new C.Cartesian2(0, -15), heightReference: C.HeightReference.CLAMP_TO_GROUND, distanceDisplayCondition: new C.DistanceDisplayCondition(0, 3e4), disableDepthTestDistance: Infinity } });
+  });
+  const m = Q.meta, pl = m.placement;
+  $('#q_meta').textContent = `${m.report.replace(/_/g, ' ')} (published ${String(m.published || '').slice(0, 10)}). Placed at POI substation: ${(pl.poi + pl.tap).toLocaleString()}; ` +
+    `county center only (hollow): ${pl.county.toLocaleString()}. White ring = IA signed. Locations are name matches, not surveyed coordinates.`;
+}
+function filterQueue(){
+  if (!Q) return;
+  const t = $('#q_tech').value, st = $('#q_stage').value, min = parseFloat($('#q_mw').value) || 0;
+  let n = 0, mw = 0;
+  Q.projects.forEach(p => {
+    const okT = !t || (t === 'gas' ? p.fuel === 'Gas' : t === 'other' ? !['Battery', 'Solar PV', 'Wind'].includes(p.tech) && p.fuel !== 'Gas' : p.tech === t);
+    const okS = !st || (st === 'ia' ? !!p.ia : st === 'noia' ? !p.ia : st === 'fis' ? !!p.fis_done : !!p.energized);
+    const show = okT && okS && (!min || (p.mw || 0) >= min);
+    p._e.show = show; if (show) { n++; mw += p.mw || 0; }
+  });
+  $('#q_sum').textContent = `${n.toLocaleString()} projects · ${(mw / 1000).toFixed(1)} GW`;
+  $('#q_n').textContent = n.toLocaleString();
+  store('qf', { t, st, min });
+}
+async function setQueue(on){
+  $('#qf').hidden = !on; store('qon', on);
+  if (on && !Q) {
+    $('#q_n').textContent = 'loading…';
+    try { Q = await loadQueue(); buildQueue(); } catch (e) { $('#q_n').textContent = 'unavailable'; toast('ERCOT queue data could not be loaded'); return; }
+    const f = load('qf', {}); if (f.t !== undefined) { $('#q_tech').value = f.t; $('#q_stage').value = f.st; $('#q_mw').value = f.min; }
+  }
+  if (qds) qds.show = on;
+  if (on) filterQueue(); else $('#q_n').textContent = '';
+}
+$('#q_on').onchange = e => setQueue(e.target.checked);
+['#q_tech', '#q_stage'].forEach(s => $(s).onchange = filterQueue);
+$('#q_mw').oninput = filterQueue;
 
 /* ---------- terrain from AWS Terrain Tiles (terrarium PNG) ---------- */
 function terrariumProvider(){
@@ -875,6 +948,7 @@ $('#exag').oninput = e => { scene.verticalExaggeration = +e.target.value; $('#ex
 // restore state
 $('#units').value = load('units', 'us');
 const b0 = load('base', 'usgsi'); $('#base').value = BASES.some(b => b[0] === b0) ? b0 : 'usgsi'; setBase($('#base').value);
+if (load('qon', false)) { $('#q_on').checked = true; setQueue(true); }
 const v0 = load('vec', {}); Object.keys(VEC).forEach(id => { if (v0[id]) { $('#v_' + id).checked = true; setVec(id, true); } });
 const o0 = load('ovl', { roads: true, places: true }); OVL.forEach(o => { if (o0[o[0]]) { $('#o_' + o[0]).checked = true; setOvl(o[0], true); } });
 if (load('terr', false)) { $('#terr').checked = true; setTerrain(true); }
