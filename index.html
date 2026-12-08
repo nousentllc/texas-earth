@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Texas Earth</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cesium@1.147.0/Build/Cesium/Widgets/widgets.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
+<style>
+/* VOICE precise field instrument · IDEA a surveyor's map case beside a live globe
+   PICTURE the globe itself, full bleed · COLOUR aluminium/black, orange #ff4f00 pointer, night #141517
+   TYPE Geist · LAYOUT globe fills the screen, a docked instrument panel left (bottom sheet on phones) */
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#f6f6f7,#1d1f22);--ink:light-dark(#111,#eceef0);
+--mute:light-dark(#5d6168,#9aa0a8);--line:light-dark(#cfd2d6,#2c2f34);--acc:#ff4f00;--accInk:#fff}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#000;font:14px/1.45 Geist,system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#globe{position:fixed;inset:0}
+button,select,input{font:inherit;color:inherit;accent-color:var(--acc)}
+</style>
+</head>
+<body>
+<div id="globe"></div>
+
+<style>
+#panel{position:fixed;top:10px;left:10px;bottom:44px;width:340px;background:var(--bg);border:1px solid var(--line);border-radius:12px;
+ display:flex;flex-direction:column;z-index:5;box-shadow:0 8px 30px rgba(0,0,0,.35);transition:transform .2s}
+#panel.hide{transform:translateX(-360px)}
+.hd{display:flex;align-items:center;gap:8px;padding:12px 12px 10px;border-bottom:1px solid var(--line)}
+.hd h1{font-size:17px;font-weight:600;margin:0;line-height:1.1}
+.hd p{margin:2px 0 0;font-size:12px;color:var(--mute)}
+.hd .dot{width:12px;height:12px;border-radius:50%;background:var(--acc);flex:none}
+.scrollp{overflow-y:auto;flex:1;padding:4px 0 10px}
+details{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;padding:10px 14px;font-weight:600;list-style:none;display:flex;justify-content:space-between}
+summary::after{content:"+";color:var(--mute)}details[open]>summary::after{content:"–"}
+.sec{padding:0 14px 12px;display:grid;gap:8px}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.row>input[type=text],.row>select{flex:1}
+input[type=text],select{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 9px;min-height:38px;font-size:14px;width:100%}
+button{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-height:36px;cursor:pointer}
+button:hover{border-color:var(--mute)}button.pri{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
+button.on{background:#111;color:#fff;border-color:#111}
+:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.chips{display:flex;flex-wrap:wrap;gap:5px}.chips button{min-height:30px;padding:4px 9px;font-size:13px}
+.lay{display:grid;grid-template-columns:auto 1fr 70px;gap:4px 8px;align-items:center;font-size:13px}
+.lay input[type=range]{width:70px}
+.note{font-size:12px;color:var(--mute);margin:0}
+.lay .zn{font-size:11px;color:var(--mute);text-align:right}
+.legend{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11.5px;color:var(--mute)}
+.legend i{display:inline-block;width:14px;height:4px;border-radius:2px;vertical-align:middle;margin-right:4px}
+.legend i.d{width:9px;height:9px;border-radius:50%}
+.list{display:grid;gap:4px}
+.item{display:grid;grid-template-columns:auto 1fr auto auto;gap:6px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:4px 6px;font-size:13px}
+.item input[type=text]{border:0;background:transparent;padding:4px;min-height:28px}
+.item button{min-height:28px;padding:2px 7px;font-size:12px}
+.item .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#readout{background:#111;color:#fff;border-radius:8px;padding:8px 10px;font-variant-numeric:tabular-nums;display:none}
+#readout b{color:var(--acc);font-weight:600}
+#results button{text-align:left;width:100%;font-size:13px}
+#drop{position:fixed;inset:0;z-index:20;background:rgba(255,79,0,.18);border:3px dashed var(--acc);display:none;place-items:center;color:#fff;font-size:22px;font-weight:600;text-shadow:0 1px 4px #000}
+#toast{position:fixed;left:50%;bottom:52px;transform:translateX(-50%);background:#111;color:#fff;padding:8px 14px;border-radius:8px;z-index:30;display:none;max-width:90vw}
+#status{position:fixed;left:0;right:0;bottom:0;height:34px;background:rgba(17,17,17,.88);color:#e6e6e6;z-index:6;display:flex;gap:14px;align-items:center;
+ padding:0 12px;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
+#status span{flex:none}#status .k{color:#8d939b}
+#tog{position:fixed;top:10px;left:360px;z-index:6;min-height:40px;background:var(--bg);transition:left .2s}
+body.ph #tog{left:10px}
+.cesium-viewer-bottom{bottom:36px!important}
+.cesium-viewer-toolbar{top:10px;right:10px}
+body:not(.timed) .cesium-viewer-animationContainer,body:not(.timed) .cesium-viewer-timelineContainer{display:none}
+body.timed .cesium-viewer-timelineContainer{bottom:34px;left:180px!important}
+body.timed .cesium-viewer-animationContainer{bottom:34px}
+.cesium-infoBox{top:60px;max-width:min(420px,60vw)}
+#info{position:fixed;top:60px;right:10px;width:min(380px,calc(100vw - 20px));max-height:calc(100vh - 120px);background:var(--bg);border:1px solid var(--line);
+ border-radius:12px;z-index:7;display:none;flex-direction:column;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+#info .ih{display:flex;gap:8px;align-items:center;padding:8px 8px 8px 14px;border-bottom:1px solid var(--line)}
+#info .ih b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#info iframe{border:0;width:100%;height:min(50vh,420px);background:#fff;border-radius:0 0 12px 12px}
+@media(max-width:700px){
+ #panel{top:auto;left:0;right:0;bottom:34px;width:auto;height:58vh;border-radius:14px 14px 0 0}
+ #panel.hide{transform:translateY(calc(58vh + 10px))}
+ #tog,body.ph #tog{left:10px;top:10px}
+ #status .opt{display:none}
+ #info{top:60px}
+}
+</style>
+<button id="tog" aria-controls="panel" title="Show or hide panel">☰ Panel</button>
+<aside id="panel" aria-label="Controls">
+ <div class="hd"><span class="dot"></span><div><h1>Texas Earth</h1><p>Open globe · TxGIO, USGS, NAIP imagery</p></div></div>
+ <div class="scrollp">
+  <details open><summary>Search &amp; go to</summary><div class="sec">
+   <form id="sf" class="row"><input id="sq" type="text" placeholder="Place, address, or 31.55, -97.15" autocomplete="off"><button class="pri">Go</button></form>
+   <div id="results" class="list"></div>
+   <div class="chips" id="presets"></div>
+  </div></details>
+
+  <details open><summary>Imagery</summary><div class="sec">
+   <label class="note" for="base">Base map (nationwide / global)</label>
+   <select id="base"></select>
+   <label class="note" for="tx">Texas aerial imagery (TxGIO) — historical series</label>
+   <div class="row"><button id="prev" title="Older statewide imagery">◀</button><select id="tx"></select><button id="next" title="Newer statewide imagery">▶</button></div>
+   <div class="lay"><input type="checkbox" id="cir"><label for="cir">Color-infrared (vegetation)</label><input type="range" id="txop" min="0" max="1" step="0.05" value="1" aria-label="Texas imagery opacity"></div>
+   <p class="note" id="txinfo">Loading the TxGIO imagery catalog…</p>
+  </div></details>
+
+  <details open><summary>Layers</summary><div class="sec">
+   <div class="lay" id="ovl"></div>
+   <p class="note">Parcels draw from about 1:500,000 inward. Click a parcel or building to see its attributes.</p>
+  </div></details>
+
+  <details open><summary>Energy &amp; land</summary><div class="sec">
+   <div class="lay" id="vec"></div>
+   <div class="lay" id="ovl2"></div>
+   <div class="legend" id="legend"></div>
+   <p class="note">Grid data: HIFLD transmission lines (via DOE NETL, 2025 update) and substations (2021 edition), EIA power plants (EIA-860). Public datasets lag reality and omit some lines and stations, so confirm with the utility or ISO before relying on them. Wells, pipelines and surveys draw from about 1:100,000 inward.</p>
+  </div></details>
+
+  <details><summary>Terrain</summary><div class="sec">
+   <div class="lay"><input type="checkbox" id="terr"><label for="terr">3D terrain (AWS Terrain Tiles)</label><span></span></div>
+   <div class="row"><span class="note">Exaggeration</span><input type="range" id="exag" min="1" max="4" step="0.25" value="1" style="flex:1"><span id="exv" class="note">1×</span></div>
+   <p class="note">Elevation from USGS 3DEP/NED, SRTM and others via AWS Open Data. Hold Ctrl (or right-drag) to tilt.</p>
+  </div></details>
+
+  <details open><summary>Your data — KMZ, KML, GeoJSON…</summary><div class="sec">
+   <div class="row"><button class="pri" id="open">Open files…</button><input type="file" id="file" multiple hidden accept=".kml,.kmz,.geojson,.json,.gpx,.czml,.zip,.csv,.txt"><span class="note">or drag &amp; drop</span></div>
+   <form id="uf" class="row"><input id="uq" type="text" placeholder="https://…/file.kmz"><button>Load URL</button></form>
+   <p class="note">KMZ/KML (incl. ground overlays &amp; time), GeoJSON, GPX, CZML, zipped shapefile, CSV with lat/lon columns.</p>
+   <div id="dlist" class="list"></div>
+  </div></details>
+
+  <details open><summary>Draw &amp; measure</summary><div class="sec">
+   <div class="row"><button id="tpin">📍 Placemark</button><button id="tpath">Path</button><button id="tpoly">Polygon</button>
+    <select id="units" style="width:auto;flex:none"><option value="us">mi · ft · ac</option><option value="si">km · m · ha</option></select></div>
+   <div id="readout"></div>
+   <div class="row" id="dact" hidden><button class="pri" id="dsave">Save</button><button id="dundo">Undo point</button><button id="dcancel">Discard</button></div>
+   <p class="note" id="dhelp">Click the globe to add points. Double-click or Enter finishes; Esc cancels.</p>
+  </div></details>
+
+  <details open><summary>My places</summary><div class="sec">
+   <div id="plist" class="list"></div>
+   <div class="row"><button id="xkml">Export KML</button><button id="xgeo">Export GeoJSON</button><button id="xclr">Clear</button></div>
+  </div></details>
+
+  <details><summary>Tools &amp; about</summary><div class="sec">
+   <div class="row"><button id="shot">Save screenshot</button><button id="home">Whole state</button></div>
+   <p class="note">Imagery: TxGIO (TOP, NAIP, StratMap), USGS National Map, Copernicus Sentinel-2 cloudless 2016 by EOX (CC BY 4.0), NASA Blue Marble. Overlays: TxGIO StratMap parcels, 2026 building footprints, hydrography. Roads, place names and boundaries: USGS The National Map. Street map: © OpenStreetMap contributors. Search: OpenStreetMap Nominatim. Your places are kept in this browser only.</p>
+  </div></details>
+ </div>
+</aside>
+
+<div id="status" aria-live="off">
+ <span><span class="k">Lat</span> <span id="sLat">—</span></span>
+ <span><span class="k">Lon</span> <span id="sLon">—</span></span>
+ <span class="opt" id="sDms"></span>
+ <span><span class="k">Elev</span> <span id="sEl">—</span></span>
+ <span class="opt"><span class="k">Eye</span> <span id="sEye">—</span></span>
+ <span class="opt"><span class="k">Imagery</span> <span id="sImg">—</span></span>
+</div>
+<div id="drop">Drop KMZ, KML, GeoJSON, GPX, CSV or zipped shapefile</div>
+<div id="toast" role="status"></div>
+<div id="info" role="dialog" aria-label="Feature details"><div class="ih"><b id="ititle"></b><button id="izoom">Zoom</button><button id="iclose" aria-label="Close">✕</button></div><iframe id="iframe" sandbox="allow-popups allow-popups-to-escape-sandbox" title="Feature details"></iframe></div>
+
+<script>window.CESIUM_BASE_URL='https://cdn.jsdelivr.net/npm/cesium@1.147.0/Build/Cesium/';</script>
+<script src="https://cdn.jsdelivr.net/npm/cesium@1.147.0/Build/Cesium/Cesium.js"></script>
+<script>
+{
+const C = Cesium, $ = s => document.querySelector(s);
+const TX = C.Rectangle.fromDegrees(-106.65, 25.84, -93.51, 36.5);
+const TXGIO_IMG = 'https://imagery.geographic.texas.gov/server/rest/services/';
+const TXGIO_FEAT = 'https://feature.geographic.texas.gov/arcgis/rest/services/';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let toastT;
+function toast(msg, ms = 3500){ const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => t.style.display = 'none', ms); }
+
+/* ---------- viewer ---------- */
+const viewer = new C.Viewer('globe', {
+  baseLayer: false, baseLayerPicker: false, geocoder: false, homeButton: false, sceneModePicker: true,
+  navigationHelpButton: false, animation: true, timeline: true, fullscreenButton: false,
+  infoBox: false, selectionIndicator: true, terrainProvider: new C.EllipsoidTerrainProvider(),
+  contextOptions: { webgl: { preserveDrawingBuffer: true } }
+});
+const scene = viewer.scene, globe = scene.globe, L = viewer.imageryLayers;
+globe.baseColor = C.Color.fromCssColorString('#0c1b2b');
+globe.maximumScreenSpaceError = 1.5;
+viewer.clock.shouldAnimate = false;
+const home = () => viewer.camera.flyTo({ destination: TX, duration: 1.5 });
+viewer.camera.setView({ destination: TX });
+
+const xyz = (url, o = {}) => new C.UrlTemplateImageryProvider({ url, ...o });
+// permanent global underlay so the planet is never blank
+L.addImageryProvider(xyz('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg',
+  { maximumLevel: 8, credit: 'NASA Blue Marble (GIBS)' }));
+
+/* ---------- base maps ---------- */
+const USGS = n => `https://basemap.nationalmap.gov/arcgis/rest/services/${n}/MapServer/tile/{z}/{y}/{x}`;
+const BASES = [
+  ['usgsi',  'USGS imagery (US, NAIP-based)', () => xyz(USGS('USGSImageryOnly'), { maximumLevel: 16, credit: 'USGS The National Map' })],
+  ['usgst',  'USGS topographic (US)',      () => xyz(USGS('USGSTopo'), { maximumLevel: 16, credit: 'USGS The National Map' })],
+  ['s2',     'Sentinel-2 cloudless (global, 10 m)', () => xyz('https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg',
+               { maximumLevel: 14, credit: 'Sentinel-2 cloudless – https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016)' })],
+  ['streets','Street map (OpenStreetMap)', () => xyz('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+               { maximumLevel: 19, credit: '© OpenStreetMap contributors' })],
+  ['none',   'None (Texas imagery only)', null]
+];
+$('#base').innerHTML = BASES.map(b => `<option value="${b[0]}">${esc(b[1])}</option>`).join('');
+let baseLayer = null;
+function setBase(id){
+  if (baseLayer) { L.remove(baseLayer, true); baseLayer = null; }
+  const b = BASES.find(x => x[0] === id);
+  if (b && b[2]) { baseLayer = L.addImageryProvider(b[2](), 1); }
+  store('base', id); orderLayers();
+}
+
+/* ---------- Texas imagery catalog (TxGIO ImageServers) ---------- */
+const FALLBACK = ['NAIP/NAIP04_CIR_1m','NAIP/NAIP10_NCCIR_1m','NAIP/NAIP12_NCCIR_1m','NAIP/NAIP14_NCCIR_1m','NAIP/NAIP16_NCCIR_1m',
+ 'NAIP/NAIP18_NCCIR_60cm','NAIP/NAIP20_NCCIR_60cm','NAIP/NAIP22_NCCIR_60cm','TOP/TOP96_BW_CIR_1m','TOP/TOP08_NC_50cm','TOP/TOP09_NC_50cm',
+ 'TOP/TOP15_NCCIR_50cm','StratMap/StratMap16_NCCIR_6in_Smith','StratMap/StratMap18_NCCIR_6in_Smith_ETX','StratMap/StratMap19_NCCIR_6in_Brazos',
+ 'StratMap/StratMap19_NCCIR_CapArea','StratMap/StratMap20_NCCIR_CapArea_McLennan','StratMap/StratMap21_NCCIR_CapArea_Brazos_Kerr'];
+function yearOf(name){
+  const m = name.split('/').pop().match(/^[A-Za-z_]*?(\d{4}|\d{2})(?=[_A-Za-z]|$)/);
+  if (!m) return 0; let y = +m[1]; if (m[1].length === 2) y += y > 40 ? 1900 : 2000; return y;
+}
+function nice(name){
+  const s = name.split('/').pop(), y = yearOf(name);
+  const res = (s.match(/(\d+(?:cm|in|m))(?=_|$)/) || [])[1] || '';
+  const f = name.split('/')[0], prog = f === 'Historic_Imagery' ? 'Historic' : (s.match(/^(NAIP|TOP|StratMap|NHAP)/i)?.[1] || f);
+  const kind = /NCCIR/.test(s) ? '' : /BW_CIR/.test(s) ? ' B&W/CIR' : /CIR/.test(s) ? ' CIR' : /BW/.test(s) ? ' B&W' : '';
+  const area = (f === 'Historic_Imagery' ? s : s.replace(/^[A-Za-z_]*?\d+_?/, '')).replace(/(NCCIR|NC|CIR|BW)(_|$)/g, '').replace(/\d+(cm|in|m)(_|$)/g, '')
+    .replace(/(^|_)(19|20)\d{2}(?=_|$)/g, '').replace(/(^|_)(img|jp2|DT)(?=_|$)/gi, '').replace(/_/g, ' ').trim();
+  return `${y || ''} ${prog}${res ? ' ' + res.replace('in', '″') : ''}${kind}${area ? ' — ' + area : ''}`.trim();
+}
+let catalog = [], txLayer = null, txMeta = {};
+const statewide = () => catalog.filter(c => /^(NAIP|TOP)\//.test(c)).sort((a, b) => yearOf(a) - yearOf(b));
+async function loadCatalog(){
+  const folders = ['NAIP', 'TOP', 'StratMap', 'Historic_Imagery', 'NHAP'];
+  const got = await Promise.all(folders.map(f => fetch(`${TXGIO_IMG}${f}?f=json`).then(r => r.json()).then(j => (j.services || [])
+      .filter(s => s.type === 'ImageServer').map(s => s.name)).catch(() => [])));
+  catalog = [...new Set(got.flat())];
+  const live = catalog.length > 0;
+  if (!live) catalog = FALLBACK.slice();
+  const grp = { NAIP: 'Statewide — NAIP', TOP: 'Statewide — TOP', StratMap: 'Regional high-res — StratMap', Historic_Imagery: 'Historic', NHAP: 'Historic — NHAP' };
+  const byF = {};
+  catalog.forEach(n => (byF[n.split('/')[0]] ||= []).push(n));
+  $('#tx').innerHTML = '<option value="">Off</option>' + Object.keys(byF).map(f =>
+    `<optgroup label="${esc(grp[f] || f)}">${byF[f].sort((a, b) => yearOf(b) - yearOf(a)).map(n => `<option value="${esc(n)}">${esc(nice(n))}</option>`).join('')}</optgroup>`).join('');
+  const want = load('tx', 'NAIP/NAIP22_NCCIR_60cm');
+  const pick = catalog.includes(want) ? want : (statewide().pop() || '');
+  $('#tx').value = pick; setTx(pick);
+  if (!live) toast('TxGIO catalog unreachable — using the built-in list.');
+}
+async function meta(name){
+  if (txMeta[name]) return txMeta[name];
+  let m = { bands: 3, rect: TX, desc: '' };
+  try {
+    const j = await (await fetch(`${TXGIO_IMG}${name}/ImageServer?f=json`)).json();
+    m.bands = j.bandCount || 3;
+    m.desc = (j.serviceDescription || j.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    const e = j.extent || j.fullExtent, w = e?.spatialReference?.latestWkid || e?.spatialReference?.wkid;
+    if (e && (w === 3857 || w === 102100)) {
+      const p = new C.WebMercatorProjection();
+      const sw = p.unproject(new C.Cartesian3(e.xmin, e.ymin)), ne = p.unproject(new C.Cartesian3(e.xmax, e.ymax));
+      m.rect = new C.Rectangle(sw.longitude, sw.latitude, ne.longitude, ne.latitude);
+    } else if (e && w === 4326) m.rect = C.Rectangle.fromDegrees(e.xmin, e.ymin, e.xmax, e.ymax);
+  } catch (_) {}
+  return (txMeta[name] = m);
+}
+function minLevelFor(rect){
+  const ts = new C.WebMercatorTilingScheme();
+  for (let l = 12; l >= 0; l--) {
+    const a = ts.positionToTileXY(C.Rectangle.northwest(rect), l), b = ts.positionToTileXY(C.Rectangle.southeast(rect), l);
+    if (a && b && (b.x - a.x + 1) * (b.y - a.y + 1) <= 4) return Math.min(l, 10);
+  }
+  return 0;
+}
+async function setTx(name){
+  if (txLayer) { L.remove(txLayer, true); txLayer = null; }
+  store('tx', name);
+  if (!name) { $('#txinfo').textContent = 'Texas imagery off.'; status(); return; }
+  const m = await meta(name);
+  if ($('#tx').value !== name) return;              // user moved on while metadata loaded
+  const nccir = /NCCIR|NC_/.test(name) && m.bands >= 4, cir = $('#cir').checked;
+  const bands = nccir ? (cir ? '&bandIds=3,0,1' : '&bandIds=0,1,2') : '';
+  const url = `${TXGIO_IMG}${name}/ImageServer/exportImage?bbox={westProjected},{southProjected},{eastProjected},{northProjected}` +
+    `&bboxSR=3857&imageSR=3857&size=256,256&format=jpgpng&transparent=true${bands}&f=image`;
+  txLayer = L.addImageryProvider(xyz(url, { tilingScheme: new C.WebMercatorTilingScheme(), rectangle: m.rect, maximumLevel: 20,
+    minimumLevel: minLevelFor(m.rect), credit: 'Texas Geographic Information Office (TxGIO)' }));
+  txLayer.alpha = +$('#txop').value;
+  $('#cir').disabled = !nccir && !/CIR/.test(name);
+  $('#txinfo').textContent = (m.desc ? m.desc.slice(0, 220) + (m.desc.length > 220 ? '…' : '') : nice(name)) +
+    (/CIR/.test(name) && !nccir ? ' (this set is color-infrared only)' : '');
+  orderLayers(); status();
+}
+function stepTx(d){
+  const s = statewide(); if (!s.length) return;
+  let i = s.indexOf($('#tx').value);
+  i = i < 0 ? (d > 0 ? 0 : s.length - 1) : Math.max(0, Math.min(s.length - 1, i + d));
+  $('#tx').value = s[i]; setTx(s[i]); toast(nice(s[i]), 1800);
+}
+
+/* ---------- overlays ---------- */
+const RRC = 'https://gis.rrc.texas.gov/server/rest/services/rrc_public/RRC_Public_Viewer_Srvs/MapServer';
+const FEMA = 'https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer';
+const NWI = 'https://fwspublicservices.wim.usgs.gov/wetlandsmapservice/rest/services/Wetlands/MapServer';
+const RRCMS = ids => () => C.ArcGisMapServerImageryProvider.fromUrl(RRC, { layers: ids, enablePickFeatures: false, credit: 'Railroad Commission of Texas' });
+const MS = (path, o = {}) => () => C.ArcGisMapServerImageryProvider.fromUrl(TXGIO_FEAT + path + '/MapServer', { layers: '0', ...o });
+const OVL = [
+  ['parcels', 'Land parcels (TxGIO StratMap)', MS('Parcels/stratmap_land_parcels_48_most_recent'), 1],
+  ['bldg', 'Building footprints 2026 (TxGIO)', MS('Buidlings/TxGIO_Building_Footprints'), 1],
+  ['hydro', 'Rivers, streams, waterbodies', () => C.ArcGisMapServerImageryProvider.fromUrl(TXGIO_FEAT + 'Hydrography/Tx_Rivers_Streams_Waterbodies/MapServer'), 0.9],
+  ['wbd', 'Watershed boundaries', () => C.ArcGisMapServerImageryProvider.fromUrl(TXGIO_FEAT + 'Hydrography/Watershed_Boundaries/MapServer'), 0.8],
+  ['relief', 'Shaded relief (USGS)', async () => xyz(USGS('USGSShadedReliefOnly'), { maximumLevel: 16, credit: 'USGS The National Map' }), 0.4],
+  ['places', 'Town & city names (USGS)', null, 1],
+  ['roads', 'Roads (USGS)', () => C.ArcGisMapServerImageryProvider.fromUrl('https://carto.nationalmap.gov/arcgis/rest/services/transportation/MapServer',
+      { layers: '8,9,10,11,12,27,28,29,30,31,32,33,34,35,36,37,38', enablePickFeatures: false }), 0.85],
+  ['rnames', 'Road names & shields (USGS)', () => C.ArcGisMapServerImageryProvider.fromUrl('https://carto.nationalmap.gov/arcgis/rest/services/transportation/MapServer',
+      { layers: '2,3,4,5,6,15,16,17,18,19,20,21,23,24,25', enablePickFeatures: false }), 1],
+  ['surveys', 'Original land surveys & abstracts (RRC/GLO)', RRCMS('22,23,24'), 1, 'land'],
+  ['subdiv', 'Subdivisions (RRC)', RRCMS('19,20'), 1, 'land'],
+  ['wells', 'Oil & gas wells (RRC)', RRCMS('0,1,2,9,10'), 1, 'land'],
+  ['pipes', 'Pipelines (RRC)', RRCMS('12,13,14'), 0.9, 'land'],
+  ['flood', 'FEMA flood hazard zones', () => C.ArcGisMapServerImageryProvider.fromUrl(FEMA, { layers: '27,28', enablePickFeatures: false }), 0.55, 'land'],
+  ['wet', 'Wetlands (USFWS NWI)', () => C.ArcGisMapServerImageryProvider.fromUrl(NWI, { layers: '0', enablePickFeatures: false }), 0.6, 'land']
+];
+const ovl = {};
+const ovlRow = o => `<input type="checkbox" id="o_${o[0]}"><label for="o_${o[0]}">${esc(o[1])}</label>` +
+  (o[2] ? `<input type="range" min="0" max="1" step="0.05" value="${o[3]}" id="a_${o[0]}" aria-label="${esc(o[1])} opacity">` : '<span></span>');
+$('#ovl2').innerHTML = OVL.filter(o => o[4] === 'land').map(ovlRow).join('');
+$('#ovl').innerHTML = OVL.filter(o => !o[4]).map(o => `<input type="checkbox" id="o_${o[0]}"><label for="o_${o[0]}">${esc(o[1])}</label>` +
+  (o[2] ? `<input type="range" min="0" max="1" step="0.05" value="${o[3]}" id="a_${o[0]}" aria-label="${esc(o[1])} opacity">` : '<span></span>')).join('');
+const BIG = new Set(['Houston','San Antonio','Dallas','Austin','Fort Worth','El Paso','Arlington','Corpus Christi','Plano','Lubbock','Laredo','Irving',
+  'Garland','Amarillo','Brownsville','McKinney','Frisco','Grand Prairie','Killeen','McAllen','Waco','Midland','Odessa','Beaumont','Abilene','Tyler',
+  'Wichita Falls','San Angelo','College Station','Round Rock','Denton','Longview','Victoria','Texarkana','Galveston','Port Arthur','Del Rio','Big Spring','Pecos','Lufkin','Nacogdoches','Sherman','Temple','Bryan','Harlingen']);
+let placeLabels = null;
+async function setPlaces(on){
+  if (on && !placeLabels) {
+    placeLabels = scene.primitives.add(new C.LabelCollection());
+    try {
+      const u = 'https://carto.nationalmap.gov/arcgis/rest/services/geonames/MapServer/1/query?where=state_alpha%3D%27TX%27&outFields=gaz_name&returnGeometry=true&outSR=4326&resultRecordCount=2000&f=json';
+      const j = await (await fetch(u)).json();
+      (j.features || []).forEach(f => {
+        const pt = f.geometry?.points?.[0] || (f.geometry && [f.geometry.x, f.geometry.y]); if (!pt || !isFinite(pt[0])) return;
+        const name = String(f.attributes.gaz_name || '').replace(/^(City|Town|Village) of /i, ''), big = BIG.has(name);
+        placeLabels.add({ position: C.Cartesian3.fromDegrees(pt[0], pt[1], 30), text: name, font: `${big ? 600 : 500} ${big ? 15 : 13}px Geist, sans-serif`,
+          fillColor: C.Color.WHITE, outlineColor: C.Color.fromCssColorString('#111'), outlineWidth: 3, style: C.LabelStyle.FILL_AND_OUTLINE,
+          disableDepthTestDistance: Infinity, distanceDisplayCondition: new C.DistanceDisplayCondition(0, big ? 2.5e6 : 1.2e5),
+          translucencyByDistance: new C.NearFarScalar(big ? 1.5e6 : 6e4, 1, big ? 2.5e6 : 1.2e5, 0) });
+      });
+    } catch (_) { toast('Place names unavailable (USGS service unreachable)'); }
+  }
+  if (placeLabels) placeLabels.show = on;
+}
+async function setOvl(id, on){
+  const o = OVL.find(x => x[0] === id);
+  if (id === 'places') { await setPlaces(on); const s = load('ovl', {}); s[id] = on; store('ovl', s); return; }
+  if (on && !ovl[id]) {
+    try { ovl[id] = L.addImageryProvider(await o[2]()); }
+    catch (e) { toast(`${o[1]}: service unavailable`); $('#o_' + id).checked = false; return; }
+  }
+  if (ovl[id]) { ovl[id].show = on; ovl[id].alpha = +$('#a_' + id).value; }
+  const s = load('ovl', {}); s[id] = on; store('ovl', s); orderLayers();
+}
+function orderLayers(){
+  if (baseLayer) L.lowerToBottom(baseLayer), L.raise(baseLayer);   // keep Blue Marble at the very bottom
+  if (txLayer) L.raiseToTop(txLayer);
+  OVL.forEach(o => ovl[o[0]] && L.raiseToTop(ovl[o[0]]));
+}
+
+/* ---------- vector layers from ArcGIS FeatureServers (tiled queries, cached) ---------- */
+const NETL = 'https://arcgis.netl.doe.gov/server/rest/services/Hosted/EAT_Online_2025_Update_WFL1/FeatureServer/';
+const KV = [[500, '#b14cff', 4.5, '500–765 kV'], [345, '#ff3b30', 3.6, '345 kV'], [220, '#ff9500', 3, '230 kV'], [115, '#ffd60a', 2.4, '115–161 kV'], [1, '#34c7ff', 2, '69–100 kV'], [-Infinity, '#a0a6ad', 1.8, 'unknown']];
+const kvStyle = v => KV.find(k => (+v || -1) >= k[0]);
+const FUEL = { solar: '#ffcc00', wind: '#5ac8fa', 'batteries': '#30d158', 'natural gas': '#ff9f0a', coal: '#6e6e73', nuclear: '#bf5af2',
+  hydroelectric: '#0a84ff', 'pumped storage': '#0a84ff', petroleum: '#a2845e', biomass: '#8e6e53', geothermal: '#ff375f', other: '#d1d1d6' };
+const fuelColor = f => FUEL[String(f || '').toLowerCase()] || FUEL.other;
+const VEC = {
+  tline: { label: 'Transmission lines (HIFLD)', url: NETL + '12', fields: 'owner,voltage,volt_class,status,type,sourcedate,val_date', level: 7, maxH: 1.5e6, off: 0.0004,
+    name: a => `${+a.voltage > 0 ? a.voltage + ' kV' : 'Transmission line'}${a.owner && a.owner !== 'NOT AVAILABLE' ? ' — ' + a.owner : ''}` },
+  subs: { label: 'Substations (HIFLD 2021)', url: 'https://services5.arcgis.com/HDRa0B57OVrv2E1q/ArcGIS/rest/services/Electric_Substations/FeatureServer/0',
+    fields: 'NAME,TYPE,STATUS,CITY,COUNTY,STATE,LINES,MAX_VOLT,MIN_VOLT,SOURCEDATE', level: 7, maxH: 6e5, name: a => a.NAME || 'Substation' },
+  plants: { label: 'Power plants (EIA)', url: 'https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services/Power_Plants_in_the_US/FeatureServer/0',
+    fields: 'Plant_Name,Plant_Code,Utility_Na,sector_nam,PrimSource,tech_desc,Total_MW,Install_MW,Bat_MW,Solar_MW,Wind_MW,NG_MW,Coal_MW,Nuclear_MW,County,State,Period',
+    level: 5, maxH: 4e6, name: a => `${a.Plant_Name || 'Plant'}${a.Total_MW ? ' — ' + Math.round(a.Total_MW).toLocaleString() + ' MW' : ''}` },
+  iso: { label: 'ISO / RTO boundaries (HIFLD)', url: NETL + '17', fields: 'name,abbrev,peak_load,avg_load,year', whole: true, off: 0.01, maxH: Infinity, name: a => a.abbrev || a.name }
+};
+const vec = {};
+function vecRow(id){ const v = VEC[id]; return `<input type="checkbox" id="v_${id}"><label for="v_${id}">${esc(v.label)}</label><span class="zn" id="vz_${id}"></span>`; }
+$('#vec').innerHTML = Object.keys(VEC).map(vecRow).join('');
+$('#legend').innerHTML = KV.map(k => `<span><i style="background:${k[1]}"></i>${k[3]}</span>`).join('') +
+  ['solar', 'wind', 'batteries', 'natural gas', 'coal', 'nuclear'].map(f => `<span><i class="d" style="background:${FUEL[f]}"></i>${f}</span>`).join('');
+const fmtAttr = (k, v) => {
+  if (v === null || v === undefined || v === '' || v === 'NOT AVAILABLE' || v === -999999 || v === 'Null') return '';
+  if (/date/i.test(k) && typeof v === 'number' && v > 1e11) return new Date(v).toISOString().slice(0, 10);
+  if (typeof v === 'number' && !Number.isInteger(v)) return v.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  return String(v);
+};
+const attrTable = a => '<table>' + Object.entries(a).map(([k, v]) => [k, fmtAttr(k, v)]).filter(x => x[1] && !/^(objectid|fid|objectid_1|shape__.*)$/i.test(x[0]))
+  .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('') + '</table>';
+function addFeature(id, f, ds){
+  const v = VEC[id], a = f.attributes || {}, g = f.geometry; if (!g) return;
+  const base = { name: v.name(a), description: attrTable(a) };
+  if (g.paths) {                       // transmission lines
+    const st = kvStyle(a.voltage);
+    g.paths.forEach(p => p.length > 1 && ds.entities.add({ ...base, polyline: { positions: C.Cartesian3.fromDegreesArray(p.flat()), width: st[2], material: C.Color.fromCssColorString(st[1]), clampToGround: true } }));
+  } else if (g.rings) {                // ISO / RTO outlines
+    g.rings.forEach(r => r.length > 8 && ds.entities.add(   // tiny rings are generalization artefacts
+     { ...base, polyline: { positions: C.Cartesian3.fromDegreesArray(r.flat()), width: 3,
+      material: new C.PolylineDashMaterialProperty({ color: C.Color.WHITE, gapColor: C.Color.BLACK.withAlpha(0.5), dashLength: 24 }), clampToGround: true } }));
+  } else if (isFinite(g.x)) {
+    const pos = C.Cartesian3.fromDegrees(g.x, g.y);
+    const isPlant = id === 'plants', mw = +a.Total_MW || 0;
+    ds.entities.add({ ...base, position: pos,
+      point: { pixelSize: isPlant ? Math.min(22, 6 + Math.sqrt(mw) / 2.2) : 7, color: isPlant ? C.Color.fromCssColorString(fuelColor(a.PrimSource)) : C.Color.fromCssColorString('#f5f5f7'),
+        outlineColor: C.Color.fromCssColorString('#111'), outlineWidth: 1.5, heightReference: C.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Infinity },
+      label: { text: isPlant ? (a.Plant_Name || '') : (a.NAME || ''), font: '500 12px Geist, sans-serif', fillColor: C.Color.WHITE, outlineColor: C.Color.BLACK, outlineWidth: 3,
+        style: C.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new C.Cartesian2(0, -14), heightReference: C.HeightReference.CLAMP_TO_GROUND,
+        distanceDisplayCondition: new C.DistanceDisplayCondition(0, isPlant ? 6e4 : 2.5e4), disableDepthTestDistance: Infinity } });
+  }
+}
+async function queryRect(id, w, s, e, n, depth = 0){
+  const v = VEC[id], st = vec[id];
+  const u = `${v.url}/query?where=1%3D1&geometry=${w},${s},${e},${n}&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects` +
+    `&outFields=${v.fields}&returnGeometry=true${v.off ? '&maxAllowableOffset=' + v.off : ''}&resultRecordCount=2000&f=json`;
+  const j = await (await fetch(u, { signal: AbortSignal.timeout(30000) })).json();
+  if (j.error) throw new Error(j.error.message);
+  const oid = j.objectIdFieldName || 'objectid';
+  (j.features || []).forEach(f => {
+    const key = f.attributes?.[oid] ?? f.attributes?.OBJECTID ?? f.attributes?.objectid ?? f.attributes?.FID ?? JSON.stringify(f.geometry).slice(0, 80);
+    if (st.seen.has(key)) return; st.seen.add(key); addFeature(id, f, st.ds);
+  });
+  if (j.exceededTransferLimit && depth < 2) {     // dense tile: split into quarters
+    const mx = (w + e) / 2, my = (s + n) / 2;
+    await Promise.all([[w, s, mx, my], [mx, s, e, my], [w, my, mx, n], [mx, my, e, n]].map(r => queryRect(id, ...r, depth + 1)));
+  }
+}
+const GEO = new C.GeographicTilingScheme();
+function refreshVec(id){
+  const v = VEC[id], st = vec[id]; if (!st || !st.on) return;
+  const h = viewer.camera.positionCartographic.height, z = $('#vz_' + id);
+  st.ds.show = h < v.maxH;
+  if (h >= v.maxH) { z.textContent = 'zoom in'; return; }
+  if (v.whole) { if (!st.tiles.has('all')) { st.tiles.add('all'); run(id, [[-130, 20, -60, 52]]); } else z.textContent = ''; return; }
+  const r = viewer.camera.computeViewRectangle(); if (!r) return;
+  const a = GEO.positionToTileXY(C.Rectangle.northwest(r), v.level), b = GEO.positionToTileXY(C.Rectangle.southeast(r), v.level); if (!a || !b) return;
+  const want = [];
+  for (let x = a.x; x <= b.x && want.length < 80; x++) for (let y = a.y; y <= b.y && want.length < 80; y++) {
+    const k = x + '/' + y; if (st.tiles.has(k)) continue; st.tiles.add(k);
+    const t = GEO.tileXYToRectangle(x, y, v.level), D = C.Math.toDegrees;
+    want.push([D(t.west), D(t.south), D(t.east), D(t.north)]);
+  }
+  if (want.length) run(id, want); else if (!st.busy) z.textContent = st.seen.size ? st.seen.size.toLocaleString() : '';
+}
+async function run(id, rects){
+  const st = vec[id], z = $('#vz_' + id); st.busy++; z.textContent = 'loading…';
+  let failed = 0;
+  for (let i = 0; i < rects.length; i += 4) await Promise.all(rects.slice(i, i + 4).map(r => queryRect(id, ...r).catch(() => { failed++; })));
+  st.busy--; if (!st.busy) z.textContent = failed ? 'service error' : st.seen.size.toLocaleString();
+}
+function setVec(id, on){
+  if (!vec[id]) { const ds = new C.CustomDataSource(VEC[id].label); viewer.dataSources.add(ds); vec[id] = { ds, tiles: new Set(), seen: new Set(), on: false, busy: 0 }; }
+  const st = vec[id]; st.on = on; st.ds.show = on; if (!on) $('#vz_' + id).textContent = '';
+  const s = load('vec', {}); s[id] = on; store('vec', s);
+  if (on) refreshVec(id);
+}
+viewer.camera.moveEnd.addEventListener(() => Object.keys(VEC).forEach(refreshVec));
+Object.keys(VEC).forEach(id => { $('#v_' + id).onchange = e => setVec(id, e.target.checked); });
+
+/* ---------- terrain from AWS Terrain Tiles (terrarium PNG) ---------- */
+function terrariumProvider(){
+  const N = 65, cache = new Map();
+  const tile = (z, x, y) => {
+    const k = `${z}/${x}/${y}`; if (cache.has(k)) return cache.get(k);
+    const p = fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${k}.png`)
+      .then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => createImageBitmap(b)).then(bmp => {
+        const c = document.createElement('canvas'); c.width = c.height = 256;
+        const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
+        const d = g.getImageData(0, 0, 256, 256).data, h = new Float32Array(65536);
+        for (let i = 0; i < 65536; i++) h[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
+        return h;
+      }).catch(() => null);
+    cache.set(k, p); if (cache.size > 600) cache.delete(cache.keys().next().value);
+    return p;
+  };
+  return new C.CustomHeightmapTerrainProvider({
+    width: N, height: N, tilingScheme: new C.WebMercatorTilingScheme(),
+    credit: 'Terrain: AWS Terrain Tiles (USGS 3DEP/NED, SRTM, ETOPO1, others)',
+    callback: (x, y, level) => {
+      const z = Math.min(level, 15), s = 2 ** (level - z), tx = Math.floor(x / s), ty = Math.floor(y / s);
+      const ox = (x - tx * s) / s * 255, oy = (y - ty * s) / s * 255, span = 255 / s;
+      return tile(z, tx, ty).then(h => {
+        const out = new Float32Array(N * N); if (!h) return out;
+        for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+          const px = ox + i / (N - 1) * span, py = oy + j / (N - 1) * span;
+          const x0 = Math.min(254, Math.floor(px)), y0 = Math.min(254, Math.floor(py)), fx = px - x0, fy = py - y0;
+          const a = h[y0 * 256 + x0], b = h[y0 * 256 + x0 + 1], c = h[(y0 + 1) * 256 + x0], d = h[(y0 + 1) * 256 + x0 + 1];
+          out[j * N + i] = Math.max(-500, (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy);
+        }
+        return out;
+      });
+    }
+  });
+}
+function setTerrain(on){
+  viewer.terrainProvider = on ? terrariumProvider() : new C.EllipsoidTerrainProvider();
+  store('terr', on);
+  if (on) toast('Terrain on — tilt with Ctrl-drag or right-drag');
+}
+
+/* ---------- search ---------- */
+function parseCoord(q){
+  const t = q.trim();
+  let m = t.match(/^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if (m) { let a = +m[1], b = +m[2]; if (Math.abs(a) > 90 && Math.abs(b) <= 90) [a, b] = [b, a]; if (Math.abs(a) <= 90 && Math.abs(b) <= 180) return [b, a]; }
+  const re = /(\d+(?:\.\d+)?)\s*°\s*(?:(\d+(?:\.\d+)?)\s*['′]\s*)?(?:(\d+(?:\.\d+)?)\s*["″]\s*)?([NSEW])/gi; const parts = [];
+  while ((m = re.exec(t))) { let v = +m[1] + (+m[2] || 0) / 60 + (+m[3] || 0) / 3600; if (/[SW]/i.test(m[4])) v = -v; parts.push([v, /[NS]/i.test(m[4]) ? 'lat' : 'lon']); }
+  if (parts.length === 2) { const lat = parts.find(p => p[1] === 'lat'), lon = parts.find(p => p[1] === 'lon'); if (lat && lon) return [lon[0], lat[0]]; }
+  return null;
+}
+function flyPoint(lon, lat, h = 1500){ viewer.camera.flyTo({ destination: C.Cartesian3.fromDegrees(lon, lat, h), duration: 1.6 }); }
+let searchPin = null;
+function markSearch(lon, lat, label){
+  if (searchPin) viewer.entities.remove(searchPin);
+  searchPin = viewer.entities.add({ name: label, position: C.Cartesian3.fromDegrees(lon, lat),
+    point: { pixelSize: 11, color: C.Color.fromCssColorString('#ff4f00'), outlineColor: C.Color.WHITE, outlineWidth: 2,
+      heightReference: C.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Infinity },
+    description: `<p>${esc(label)}</p><p>${lat.toFixed(6)}, ${lon.toFixed(6)}</p>` });
+}
+$('#sf').addEventListener('submit', async e => {
+  e.preventDefault(); const q = $('#sq').value.trim(); if (!q) return;
+  const c = parseCoord(q); const R = $('#results');
+  if (c) { R.innerHTML = ''; markSearch(c[0], c[1], q); flyPoint(c[0], c[1]); return; }
+  R.innerHTML = '<p class="note">Searching…</p>';
+  try {
+    const u = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=us&viewbox=-106.65,36.5,-93.51,25.84&q=' + encodeURIComponent(q);
+    const res = await (await fetch(u, { headers: { 'Accept-Language': 'en' } })).json();
+    if (!res.length) { R.innerHTML = '<p class="note">No matches. Try a city, county, or coordinates.</p>'; return; }
+    R.innerHTML = res.map((r, i) => `<button data-i="${i}">${esc(r.display_name)}</button>`).join('');
+    R.querySelectorAll('button').forEach(b => b.onclick = () => {
+      const r = res[+b.dataset.i], [s, n, w, ea] = r.boundingbox.map(Number), lon = +r.lon, lat = +r.lat;
+      markSearch(lon, lat, r.display_name);
+      if (n - s > 0.01) viewer.camera.flyTo({ destination: C.Rectangle.fromDegrees(w, s, ea, n), duration: 1.6 }); else flyPoint(lon, lat);
+    });
+  } catch (_) { R.innerHTML = '<p class="note">Search service unreachable. Coordinates still work.</p>'; }
+});
+const PRESETS = [['Whole state', null], ['Austin', [-97.743, 30.267, 25000]], ['Houston', [-95.369, 29.760, 40000]], ['Dallas–Fort Worth', [-97.04, 32.80, 90000]],
+  ['San Antonio', [-98.494, 29.424, 30000]], ['Permian (Midland)', [-102.08, 31.997, 120000]], ['Beaumont (MISO South)', [-94.10, 30.08, 60000]],
+  ['El Paso', [-106.44, 31.76, 40000]], ['Lubbock', [-101.855, 33.577, 40000]], ['Corpus Christi', [-97.40, 27.80, 50000]]];
+$('#presets').innerHTML = PRESETS.map((p, i) => `<button data-i="${i}">${esc(p[0])}</button>`).join('');
+$('#presets').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const p = PRESETS[+b.dataset.i][1]; p ? flyPoint(...p) : home(); });
+
+/* ---------- data import ---------- */
+const sources = [];
+const ORANGE = C.Color.fromCssColorString('#ff4f00');
+async function loadShp(){
+  if (window.shp) return window.shp;
+  await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/shpjs@4.0.4/dist/shp.min.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+  return window.shp;
+}
+function parseCSV(text){
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += ch; }
+    else if (ch === '"') q = true; else if (ch === ',' || ch === '\t') { row.push(f); f = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+    else f += ch;
+  }
+  if (f || row.length) { row.push(f); rows.push(row); }
+  return rows.filter(r => r.some(v => v.trim() !== ''));
+}
+function csvSource(text, name){
+  const rows = parseCSV(text), hd = rows.shift() || [];
+  const li = hd.findIndex(h => /^(lat|latitude|y|lat_dd|point_y)$/i.test(h.trim())), lo = hd.findIndex(h => /^(lon|lng|long|longitude|x|lon_dd|point_x)$/i.test(h.trim()));
+  if (li < 0 || lo < 0) throw new Error('CSV needs latitude and longitude columns (lat/lon, latitude/longitude or x/y).');
+  const ds = new C.CustomDataSource(name); let n = 0;
+  rows.forEach(r => {
+    const lat = parseFloat(r[li]), lon = parseFloat(r[lo]); if (!isFinite(lat) || !isFinite(lon)) return; n++;
+    const title = r[hd.findIndex(h => /^(name|title|label|id)$/i.test(h.trim()))] || `Row ${n}`;
+    ds.entities.add({ name: title, position: C.Cartesian3.fromDegrees(lon, lat),
+      point: { pixelSize: 8, color: ORANGE, outlineColor: C.Color.WHITE, outlineWidth: 1.5, heightReference: C.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Infinity },
+      description: '<table class="cesium-infoBox-defaultTable"><tbody>' + hd.map((h, i) => `<tr><th>${esc(h)}</th><td>${esc(r[i])}</td></tr>`).join('') + '</tbody></table>' });
+  });
+  if (!n) throw new Error('No rows with valid coordinates.');
+  return ds;
+}
+function styleGeo(ds){
+  ds.entities.values.forEach(e => {
+    if (e.polygon) { e.polygon.material = ORANGE.withAlpha(0.22); e.polygon.outline = false;
+      const h = e.polygon.hierarchy?.getValue(C.JulianDate.now());
+      if (h) e.polyline = { positions: [...h.positions, h.positions[0]], width: 2, material: ORANGE, clampToGround: true }; }
+    if (e.polyline && !e.polygon) { e.polyline.material = ORANGE; e.polyline.width = 3; }
+    if (e.billboard) { e.billboard = undefined; e.point = { pixelSize: 9, color: ORANGE, outlineColor: C.Color.WHITE, outlineWidth: 1.5, heightReference: C.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Infinity }; }
+  });
+}
+async function loadAny(blob, name){
+  const ext = (name.match(/\.([a-z0-9]+)(?:\?.*)?$/i)?.[1] || '').toLowerCase();
+  const opt = { camera: scene.camera, canvas: scene.canvas, clampToGround: true };
+  let ds;
+  if (ext === 'kml' || ext === 'kmz') ds = await C.KmlDataSource.load(blob, opt);
+  else if (ext === 'gpx') ds = await C.GpxDataSource.load(blob, { clampToGround: true });
+  else if (ext === 'czml') ds = await C.CzmlDataSource.load(JSON.parse(await blob.text()));
+  else if (ext === 'geojson' || ext === 'json') { ds = await C.GeoJsonDataSource.load(JSON.parse(await blob.text()), { clampToGround: true }); styleGeo(ds); }
+  else if (ext === 'zip') { const shp = await loadShp(); let g = await shp(await blob.arrayBuffer());
+    if (Array.isArray(g)) g = { type: 'FeatureCollection', features: g.flatMap(x => x.features) };
+    ds = await C.GeoJsonDataSource.load(g, { clampToGround: true }); styleGeo(ds); }
+  else if (ext === 'csv' || ext === 'txt') ds = csvSource(await blob.text(), name);
+  else throw new Error('Unsupported file type: .' + ext);
+  ds.name = name;
+  await viewer.dataSources.add(ds);
+  sources.push(ds); renderSources();
+  const timed = ds.clock && !C.JulianDate.equals(ds.clock.startTime, ds.clock.stopTime);
+  if (timed) { viewer.clockViewModel.startTime = ds.clock.startTime; viewer.clockViewModel.stopTime = ds.clock.stopTime;
+    viewer.clockViewModel.currentTime = ds.clock.currentTime; viewer.timeline.zoomTo(ds.clock.startTime, ds.clock.stopTime); }
+  document.body.classList.toggle('timed', sources.some(s => s.clock && !C.JulianDate.equals(s.clock.startTime, s.clock.stopTime)));
+  viewer.flyTo(ds, { duration: 1.6 }).catch(() => {});
+  toast(`Loaded ${name} (${ds.entities.values.length} features)`);
+}
+async function loadFiles(list){ for (const f of list) { try { await loadAny(f, f.name); } catch (e) { toast(`${f.name}: ${e.message || 'could not be read'}`, 6000); } } }
+function renderSources(){
+  $('#dlist').innerHTML = sources.map((s, i) => `<div class="item"><input type="checkbox" data-v="${i}" ${s.show ? 'checked' : ''} aria-label="Show ${esc(s.name)}">` +
+    `<span class="nm" title="${esc(s.name)}">${esc(s.name)}</span><button data-z="${i}">Zoom</button><button data-r="${i}" aria-label="Remove">✕</button></div>`).join('');
+}
+$('#dlist').addEventListener('click', e => {
+  const t = e.target, d = t.dataset;
+  if (d.v !== undefined) sources[+d.v].show = t.checked;
+  if (d.z !== undefined) viewer.flyTo(sources[+d.z]).catch(() => {});
+  if (d.r !== undefined) { viewer.dataSources.remove(sources[+d.r], true); sources.splice(+d.r, 1); renderSources(); }
+});
+$('#open').onclick = () => $('#file').click();
+$('#file').onchange = e => { loadFiles([...e.target.files]); e.target.value = ''; };
+$('#uf').addEventListener('submit', async e => {
+  e.preventDefault(); const u = $('#uq').value.trim(); if (!u) return;
+  try { const r = await fetch(u); if (!r.ok) throw new Error('HTTP ' + r.status);
+    await loadAny(await r.blob(), decodeURIComponent(new URL(u).pathname.split('/').pop() || 'data.kml')); }
+  catch (err) { toast('Could not load that URL (the server may block cross-site requests). Download it and open the file instead.', 7000); }
+});
+let dragN = 0;
+addEventListener('dragenter', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { dragN++; $('#drop').style.display = 'grid'; } });
+addEventListener('dragleave', () => { if (--dragN <= 0) { dragN = 0; $('#drop').style.display = 'none'; } });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); dragN = 0; $('#drop').style.display = 'none'; if (e.dataTransfer.files.length) loadFiles([...e.dataTransfer.files]); });
+
+/* ---------- draw & measure ---------- */
+const placesDS = new C.CustomDataSource('My places'); viewer.dataSources.add(placesDS);
+let places = load('places', []), tool = null, pts = [], drawEnts = [];
+viewer.screenSpaceEventHandler.removeInputAction(C.ScreenSpaceEventType.LEFT_CLICK);   // selection handled below
+const defDbl = viewer.screenSpaceEventHandler.getInputAction(C.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
+const geod = (a, b) => new C.EllipsoidGeodesic(C.Cartographic.fromDegrees(...a), C.Cartographic.fromDegrees(...b)).surfaceDistance;
+const lengthOf = (c, closed) => { let d = 0; for (let i = 1; i < c.length; i++) d += geod(c[i - 1], c[i]); if (closed && c.length > 2) d += geod(c[c.length - 1], c[0]); return d; };
+function areaOf(c){
+  if (c.length < 3) return 0;
+  const cen = c.reduce((a, p) => [a[0] + p[0] / c.length, a[1] + p[1] / c.length], [0, 0]);
+  const o = C.Cartesian3.fromDegrees(...cen), m = C.Matrix4.inverse(C.Transforms.eastNorthUpToFixedFrame(o), new C.Matrix4());
+  const xy = c.map(p => C.Matrix4.multiplyByPoint(m, C.Cartesian3.fromDegrees(...p), new C.Cartesian3()));
+  let s = 0; for (let i = 0; i < xy.length; i++) { const a = xy[i], b = xy[(i + 1) % xy.length]; s += a.x * b.y - b.x * a.y; }
+  return Math.abs(s / 2);
+}
+const us = () => $('#units').value === 'us';
+function fmtLen(m){ return us() ? (m >= 1609.344 ? (m / 1609.344).toFixed(3) + ' mi' : (m * 3.28084).toFixed(0) + ' ft') : (m >= 1000 ? (m / 1000).toFixed(3) + ' km' : m.toFixed(1) + ' m'); }
+function fmtArea(a){ return us() ? `${(a / 4046.8564).toFixed(2)} ac · ${(a / 2589988.11).toFixed(4)} sq mi` : `${(a / 10000).toFixed(2)} ha · ${(a / 1e6).toFixed(4)} km²`; }
+function measureText(type, c){
+  if (type === 'pin') return c.length ? `${c[0][1].toFixed(6)}, ${c[0][0].toFixed(6)}` : '';
+  if (type === 'path') return `Length <b>${fmtLen(lengthOf(c))}</b> · ${c.length} pts`;
+  return `Area <b>${fmtArea(areaOf(c))}</b><br>Perimeter ${fmtLen(lengthOf(c, true))} · ${c.length} pts`;
+}
+function pickLL(pos){
+  const ray = viewer.camera.getPickRay(pos); if (!ray) return null;
+  const p = globe.pick(ray, scene) || viewer.camera.pickEllipsoid(pos, globe.ellipsoid); if (!p) return null;
+  const c = C.Cartographic.fromCartesian(p); return [C.Math.toDegrees(c.longitude), C.Math.toDegrees(c.latitude)];
+}
+const H = new C.ScreenSpaceEventHandler(scene.canvas);
+function startTool(t){
+  cancelDraw();
+  tool = t; pts = [];
+  ['tpin', 'tpath', 'tpoly'].forEach(id => $('#' + id).classList.toggle('on', id === 't' + t));
+  viewer.screenSpaceEventHandler.removeInputAction(C.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
+  scene.canvas.style.cursor = 'crosshair';
+  $('#dact').hidden = t === 'pin'; $('#readout').style.display = 'block';
+  $('#readout').innerHTML = t === 'pin' ? 'Click the globe to drop a placemark.' : 'Click to add points.';
+  if (t !== 'pin') {
+    const pos = new C.CallbackProperty(() => C.Cartesian3.fromDegreesArray(pts.flat()), false);
+    drawEnts.push(viewer.entities.add({ polyline: { positions: t === 'poly' ? new C.CallbackProperty(() => C.Cartesian3.fromDegreesArray([...pts, pts[0]].filter(Boolean).flat()), false) : pos,
+      width: 3, material: ORANGE, clampToGround: true } }));
+    if (t === 'poly') drawEnts.push(viewer.entities.add({ polygon: { hierarchy: new C.CallbackProperty(() => new C.PolygonHierarchy(C.Cartesian3.fromDegreesArray(pts.flat())), false),
+      material: ORANGE.withAlpha(0.2) } }));
+  }
+}
+function endTool(){
+  tool = null; pts = [];
+  drawEnts.forEach(e => viewer.entities.remove(e)); drawEnts = [];
+  ['tpin', 'tpath', 'tpoly'].forEach(id => $('#' + id).classList.remove('on'));
+  if (defDbl) viewer.screenSpaceEventHandler.setInputAction(defDbl, C.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
+  scene.canvas.style.cursor = ''; $('#dact').hidden = true;
+}
+function cancelDraw(){ if (tool) { endTool(); $('#readout').style.display = 'none'; } }
+function addVertex(ll){
+  // ignore the duplicate click that a double-click produces
+  const last = pts[pts.length - 1]; if (last && Math.abs(last[0] - ll[0]) < 1e-9 && Math.abs(last[1] - ll[1]) < 1e-9) return;
+  pts.push(ll); $('#readout').innerHTML = measureText(tool, pts);
+}
+function finishDraw(){
+  if (!tool) return;
+  const need = tool === 'poly' ? 3 : tool === 'path' ? 2 : 1;
+  if (pts.length < need) { toast(`Need at least ${need} points`); return; }
+  const n = places.filter(p => p.type === tool).length + 1;
+  const p = { id: Date.now().toString(36), type: tool, name: { pin: 'Placemark', path: 'Path', poly: 'Polygon' }[tool] + ' ' + n, coords: pts.slice() };
+  places.push(p); savePlaces();
+  $('#readout').innerHTML = esc(p.name) + ' saved — ' + measureText(p.type, p.coords);
+  endTool();
+}
+H.setInputAction(e => { if (!tool) return selectAt(e.position); const ll = pickLL(e.position); if (!ll) return;
+  if (tool === 'pin') { pts = [ll]; finishDraw(); } else addVertex(ll); }, C.ScreenSpaceEventType.LEFT_CLICK);
+H.setInputAction(() => { if (tool && tool !== 'pin') finishDraw(); }, C.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
+$('#tpin').onclick = () => tool === 'pin' ? cancelDraw() : startTool('pin');
+$('#tpath').onclick = () => tool === 'path' ? cancelDraw() : startTool('path');
+$('#tpoly').onclick = () => tool === 'poly' ? cancelDraw() : startTool('poly');
+$('#dsave').onclick = finishDraw;
+$('#dcancel').onclick = cancelDraw;
+$('#dundo').onclick = () => { pts.pop(); $('#readout').innerHTML = pts.length ? measureText(tool, pts) : 'Click to add points.'; };
+$('#units').onchange = () => { store('units', $('#units').value); if (tool && pts.length) $('#readout').innerHTML = measureText(tool, pts); renderPlaces(); };
+addEventListener('keydown', e => {
+  if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) return;
+  if (e.key === 'Escape') cancelDraw();
+  if (e.key === 'Enter' && tool) finishDraw();
+  if (e.key === 'Backspace' && tool && pts.length) { e.preventDefault(); $('#dundo').click(); }
+});
+
+function drawPlaces(){
+  placesDS.entities.removeAll();
+  places.forEach(p => {
+    const desc = `<p>${esc(measureText(p.type, p.coords).replace(/<[^>]+>/g, ' '))}</p>`;
+    if (p.type === 'pin') placesDS.entities.add({ id: p.id, name: p.name, position: C.Cartesian3.fromDegrees(...p.coords[0]), description: desc,
+      point: { pixelSize: 12, color: ORANGE, outlineColor: C.Color.WHITE, outlineWidth: 2, heightReference: C.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Infinity },
+      label: { text: p.name, font: '600 13px Geist, sans-serif', fillColor: C.Color.WHITE, outlineColor: C.Color.BLACK, outlineWidth: 3, style: C.LabelStyle.FILL_AND_OUTLINE,
+        pixelOffset: new C.Cartesian2(0, -18), heightReference: C.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Infinity } });
+    else if (p.type === 'path') placesDS.entities.add({ id: p.id, name: p.name, description: desc,
+      polyline: { positions: C.Cartesian3.fromDegreesArray(p.coords.flat()), width: 3, material: ORANGE, clampToGround: true } });
+    else placesDS.entities.add({ id: p.id, name: p.name, description: desc,
+      polygon: { hierarchy: C.Cartesian3.fromDegreesArray(p.coords.flat()), material: ORANGE.withAlpha(0.22) },
+      polyline: { positions: C.Cartesian3.fromDegreesArray([...p.coords, p.coords[0]].flat()), width: 2, material: ORANGE, clampToGround: true } });
+  });
+}
+function renderPlaces(){
+  $('#plist').innerHTML = places.length ? places.map((p, i) => `<div class="item"><span title="${p.type}">${p.type === 'pin' ? '📍' : p.type === 'path' ? '〰' : '▱'}</span>` +
+    `<input type="text" value="${esc(p.name)}" data-n="${i}" aria-label="Name"><button data-z="${i}">Zoom</button><button data-r="${i}" aria-label="Delete">✕</button></div>`).join('')
+    : '<p class="note">Nothing saved yet. Drop a placemark or draw a path or polygon.</p>';
+}
+function savePlaces(){ store('places', places); drawPlaces(); renderPlaces(); }
+$('#plist').addEventListener('click', e => {
+  const d = e.target.dataset;
+  if (d.z !== undefined) { const ent = placesDS.entities.getById(places[+d.z].id); if (ent) viewer.flyTo(ent, { offset: new C.HeadingPitchRange(0, -1.2, 1500) }).catch(() => {}); }
+  if (d.r !== undefined) { places.splice(+d.r, 1); savePlaces(); }
+});
+$('#plist').addEventListener('change', e => { const i = e.target.dataset.n; if (i !== undefined) { places[+i].name = e.target.value || 'Untitled'; savePlaces(); } });
+$('#xclr').onclick = () => {
+  if (!places.length) return;
+  if ($('#xclr').dataset.arm) { places = []; savePlaces(); delete $('#xclr').dataset.arm; $('#xclr').textContent = 'Clear'; }
+  else { $('#xclr').dataset.arm = 1; $('#xclr').textContent = 'Confirm clear'; setTimeout(() => { delete $('#xclr').dataset.arm; $('#xclr').textContent = 'Clear'; }, 3000); }
+};
+function download(blob, name){ const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
+const xesc = s => String(s).replace(/[<>&'"]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;',"'":'&apos;','"':'&quot;'}[c]));
+$('#xkml').onclick = () => {
+  if (!places.length) return toast('No places to export');
+  const co = c => c.map(p => `${p[0].toFixed(7)},${p[1].toFixed(7)},0`).join(' ');
+  const pm = places.map(p => {
+    const d = `<description>${xesc(measureText(p.type, p.coords).replace(/<[^>]+>/g, ' '))}</description>`;
+    const g = p.type === 'pin' ? `<Point><coordinates>${co(p.coords)}</coordinates></Point>`
+      : p.type === 'path' ? `<LineString><tessellate>1</tessellate><coordinates>${co(p.coords)}</coordinates></LineString>`
+      : `<Polygon><tessellate>1</tessellate><outerBoundaryIs><LinearRing><coordinates>${co([...p.coords, p.coords[0]])}</coordinates></LinearRing></outerBoundaryIs></Polygon>`;
+    return `<Placemark><name>${xesc(p.name)}</name>${d}<styleUrl>#tx</styleUrl>${g}</Placemark>`;
+  }).join('\n');
+  const kml = `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Texas Earth places</name>` +
+    `<Style id="tx"><IconStyle><color>ff004fff</color></IconStyle><LineStyle><color>ff004fff</color><width>3</width></LineStyle><PolyStyle><color>40004fff</color></PolyStyle></Style>\n${pm}\n</Document></kml>`;
+  download(new Blob([kml], { type: 'application/vnd.google-earth.kml+xml' }), 'texas-earth-places.kml');
+};
+$('#xgeo').onclick = () => {
+  if (!places.length) return toast('No places to export');
+  const fc = { type: 'FeatureCollection', features: places.map(p => ({ type: 'Feature', properties: { name: p.name, measurement: measureText(p.type, p.coords).replace(/<[^>]+>/g, ' ') },
+    geometry: p.type === 'pin' ? { type: 'Point', coordinates: p.coords[0] } : p.type === 'path' ? { type: 'LineString', coordinates: p.coords } : { type: 'Polygon', coordinates: [[...p.coords, p.coords[0]]] } })) };
+  download(new Blob([JSON.stringify(fc, null, 1)], { type: 'application/geo+json' }), 'texas-earth-places.geojson');
+};
+
+/* ---------- status bar ---------- */
+function dms(v, pos, neg){ const a = Math.abs(v), d = Math.floor(a), m = Math.floor((a - d) * 60), s = ((a - d) * 60 - m) * 60; return `${d}°${String(m).padStart(2, '0')}′${s.toFixed(1).padStart(4, '0')}″${v >= 0 ? pos : neg}`; }
+function fmtH(m){ return us() ? `${(m * 3.28084).toLocaleString(undefined, { maximumFractionDigits: 0 })} ft` : `${m.toLocaleString(undefined, { maximumFractionDigits: 0 })} m`; }
+let mv = null, raf = 0;
+H.setInputAction(e => { mv = e.endPosition; if (!raf) raf = requestAnimationFrame(() => { raf = 0; hover(); }); }, C.ScreenSpaceEventType.MOUSE_MOVE);
+function hover(){
+  const ll = mv && pickLL(mv); if (!ll) return;
+  $('#sLat').textContent = ll[1].toFixed(6); $('#sLon').textContent = ll[0].toFixed(6);
+  $('#sDms').textContent = `${dms(ll[1], 'N', 'S')} ${dms(ll[0], 'E', 'W')}`;
+  const h = globe.getHeight(C.Cartographic.fromDegrees(ll[0], ll[1]));
+  $('#sEl').textContent = viewer.terrainProvider instanceof C.EllipsoidTerrainProvider ? 'terrain off' : (h === undefined ? '…' : fmtH(h));
+  if (tool && tool !== 'pin' && pts.length) $('#readout').innerHTML = measureText(tool, [...pts, ll]) + ' <span style="opacity:.6">(+cursor)</span>';
+}
+scene.postRender.addEventListener(() => { const h = viewer.camera.positionCartographic.height; const t = h > 20000 ? (us() ? `${(h / 1609.344).toFixed(1)} mi` : `${(h / 1000).toFixed(1)} km`) : fmtH(h); if ($('#sEye').textContent !== t) $('#sEye').textContent = t; });
+function status(){ $('#sImg').textContent = $('#tx').value ? nice($('#tx').value) : ($('#base').selectedOptions[0]?.text || '—'); }
+
+/* ---------- selection & identify (entities, then TxGIO MapServer overlays) ---------- */
+const IDSVC = { parcels: [TXGIO_FEAT + 'Parcels/stratmap_land_parcels_48_most_recent/MapServer', 'visible'],
+  surveys: [RRC, 'visible:24'], wells: [RRC, 'visible:1,2,9,10'], pipes: [RRC, 'visible:13,14'],
+  flood: [FEMA, 'visible:28'], wet: [NWI, 'visible:0'], subdiv: [RRC, 'visible:20'],
+  bldg: [TXGIO_FEAT + 'Buidlings/TxGIO_Building_Footprints/MapServer', 'visible'],
+  hydro: [TXGIO_FEAT + 'Hydrography/Tx_Rivers_Streams_Waterbodies/MapServer', 'visible'], wbd: [TXGIO_FEAT + 'Hydrography/Watershed_Boundaries/MapServer', 'visible'] };
+const TITLE_KEYS = /^(OWNER_NAME|SITUS_ADDR|GNIS_NAME|NAME|HUC\d*_?NAME|NAME_\d+|ABSTRACT_L|ANUM|LEASE_NAME|OPERATOR|FLD_ZONE|WETLAND_TYPE)$/i;
+let idSeq = 0;
+async function selectAt(pos){
+  const hit = scene.pick(pos), ent = hit && (hit.id instanceof C.Entity ? hit.id : hit.primitive?.id);
+  if (ent instanceof C.Entity) { viewer.selectedEntity = ent; return; }
+  const on = Object.keys(IDSVC).filter(k => ovl[k] && ovl[k].show);
+  const ll = pickLL(pos);
+  if (!on.length || !ll) { viewer.selectedEntity = undefined; return; }
+  // keep the cheapest, most useful answers first
+
+  const seq = ++idSeq, r = viewer.camera.computeViewRectangle() || TX, D = C.Math.toDegrees;
+  const probe = new C.Entity({ name: 'Identifying…', position: C.Cartesian3.fromDegrees(ll[0], ll[1]), description: '<p style="color:#777">Querying map services…</p>' });
+  viewer.selectedEntity = probe;
+  const q = `/identify?f=json&geometry=${ll[0]},${ll[1]}&geometryType=esriGeometryPoint&sr=4326&tolerance=3&returnGeometry=false` +
+    `&mapExtent=${D(r.west)},${D(r.south)},${D(r.east)},${D(r.north)}&imageDisplay=${scene.canvas.clientWidth},${scene.canvas.clientHeight},96`;
+  const res = [], fmt = v => (v === null || v === 'Null' || v === '') ? '' : esc(v);
+  let left = on.length;
+  const render = () => {
+    if (seq !== idSeq || viewer.selectedEntity !== probe) return;
+    if (!res.length) { if (!left) { probe.name = 'Nothing here'; probe.description = '<p style="color:#777">No feature from the clickable layers at this spot.</p>'; showInfo(true); } return; }
+    res.sort((a, b) => a.o - b.o);
+    probe.name = res.map(x => Object.entries(x.attributes || {}).find(([k, v]) => TITLE_KEYS.test(k) && v && v !== 'Null')?.[1]).find(Boolean) || res[0].value || res[0].layerName;
+    probe.description = res.filter(x => Object.entries(x.attributes || {}).some(([k, v]) => fmt(v) && !/^(objectid|shape|shape[._].*)$/i.test(k))).slice(0, 6).map(x => `<h4 style="margin:10px 0 4px">${esc(x.layerName)}</h4><table>` +
+      Object.entries(x.attributes || {}).filter(([k, v]) => fmt(v) && !/^(objectid|shape|shape[._].*)$/i.test(k)).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${fmt(v)}</td></tr>`).join('') + '</table>').join('') +
+      (left ? '<p style="color:#777">Still checking other layers…</p>' : '');
+    showInfo(true);
+  };
+  on.forEach((k, o) => fetch(IDSVC[k][0] + q + '&layers=' + IDSVC[k][1], { signal: AbortSignal.timeout(10000) }).then(x => x.json())
+    .then(j => (j.results || []).forEach(r => res.push({ ...r, o }))).catch(() => {}).finally(() => { left--; render(); }));
+}
+
+/* ---------- feature info (own panel; works from file:// too) ---------- */
+const ICSS = '<base target="_blank"><style>body{font:13px/1.45 system-ui,sans-serif;margin:10px;color:#111;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%}' +
+  'th,td{border-bottom:1px solid #e3e3e3;padding:3px 6px;text-align:left;vertical-align:top}th{color:#555;font-weight:500;white-space:nowrap}img{max-width:100%}</style>';
+let lastDesc = null;
+function showInfo(force){
+  const e = viewer.selectedEntity;
+  if (!e) { $('#info').style.display = 'none'; lastDesc = null; return; }
+  const d = e.description ? e.description.getValue(viewer.clock.currentTime) : '';
+  const key = (e.id || '') + '|' + (e.name || '') + '|' + (d || '');
+  if (key === lastDesc && !force) return; lastDesc = key;
+  $('#ititle').textContent = e.name || 'Feature';
+  $('#iframe').srcdoc = ICSS + (d || '<p style="color:#777">No attributes.</p>');
+  $('#izoom').hidden = !(e.position || e.polygon || e.polyline);
+  $('#info').style.display = 'flex';
+}
+viewer.selectedEntityChanged.addEventListener(showInfo);
+scene.postRender.addEventListener(() => { if (viewer.selectedEntity) showInfo(); });
+$('#iclose').onclick = () => { viewer.selectedEntity = undefined; };
+$('#izoom').onclick = () => { const e = viewer.selectedEntity; if (e) viewer.flyTo(e, { offset: new C.HeadingPitchRange(0, -1.2, 1500) }).catch(() => {}); };
+
+/* ---------- misc ---------- */
+function store(k, v){ try { localStorage.setItem('txearth.' + k, JSON.stringify(v)); } catch (_) {} }
+function load(k, d){ try { const v = localStorage.getItem('txearth.' + k); return v === null ? d : JSON.parse(v); } catch (_) { return d; } }
+$('#shot').onclick = () => { scene.render(); scene.canvas.toBlob(b => b ? download(b, 'texas-earth.png') : toast('Screenshot blocked by an imagery server')); };
+$('#home').onclick = home;
+const narrow = matchMedia('(max-width:700px)');
+function setPanel(show){ $('#panel').classList.toggle('hide', !show); document.body.classList.toggle('ph', !show); }
+$('#tog').onclick = () => setPanel($('#panel').classList.contains('hide'));
+if (narrow.matches) setPanel(false);
+
+$('#base').onchange = e => { setBase(e.target.value); status(); };
+$('#tx').onchange = e => setTx(e.target.value);
+$('#prev').onclick = () => stepTx(-1); $('#next').onclick = () => stepTx(1);
+$('#cir').onchange = () => setTx($('#tx').value);
+$('#txop').oninput = e => { if (txLayer) txLayer.alpha = +e.target.value; };
+OVL.forEach(o => { $('#o_' + o[0]).onchange = e => setOvl(o[0], e.target.checked); if (o[2]) $('#a_' + o[0]).oninput = e => { if (ovl[o[0]]) ovl[o[0]].alpha = +e.target.value; }; });
+$('#terr').onchange = e => setTerrain(e.target.checked);
+$('#exag').oninput = e => { scene.verticalExaggeration = +e.target.value; $('#exv').textContent = e.target.value + '×'; };
+
+// restore state
+$('#units').value = load('units', 'us');
+const b0 = load('base', 'usgsi'); $('#base').value = BASES.some(b => b[0] === b0) ? b0 : 'usgsi'; setBase($('#base').value);
+const v0 = load('vec', {}); Object.keys(VEC).forEach(id => { if (v0[id]) { $('#v_' + id).checked = true; setVec(id, true); } });
+const o0 = load('ovl', { roads: true, places: true }); OVL.forEach(o => { if (o0[o[0]]) { $('#o_' + o[0]).checked = true; setOvl(o[0], true); } });
+if (load('terr', false)) { $('#terr').checked = true; setTerrain(true); }
+savePlaces(); status(); loadCatalog();
+if (location.protocol === 'file:') {
+  const n = document.createElement('div');
+  n.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:40;max-width:min(520px,92vw);background:#111;color:#fff;padding:18px 20px;border-radius:12px;font-size:14px;line-height:1.5;box-shadow:0 10px 40px rgba(0,0,0,.5)';
+  n.innerHTML = '<b style="font-size:16px">Open this through a local web server</b><p>Browsers will not run the 3D engine\'s background workers from a file opened directly, so imagery and terrain stay blank. On a Mac, open Terminal in this file\'s folder and run:</p>' +
+    '<pre style="background:#222;padding:8px 10px;border-radius:6px;overflow-x:auto">python3 -m http.server 8000</pre><p>then visit <b>http://localhost:8000/' + esc(decodeURIComponent(location.pathname.split('/').pop())) + '</b>. Or host it on any static site (GitHub Pages, Netlify).</p>';
+  document.body.appendChild(n);
+}
+window.texasEarth = { viewer, loadAny, places: () => places };
+}
+</script>
+</body>
+</html>
