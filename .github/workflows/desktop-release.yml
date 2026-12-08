@@ -1,10 +1,13 @@
 # Builds the Texas Earth desktop app for macOS (Apple Silicon + Intel), Windows and Linux
-# and attaches the installers to a GitHub Release. Runs when a tag like desktop-v0.1.0 is
-# pushed, or by hand from the Actions tab. It only builds and uploads; it never commits.
+# and attaches the installers to the GitHub Release "desktop-v<version>" (version from
+# desktop/src-tauri/tauri.conf.json; the action creates the release and tag if missing).
+# Runs when the app's files change on main, or by hand from the Actions tab.
+# It only builds and uploads; it never commits.
 name: Desktop release
 on:
   push:
-    tags: ["desktop-v*"]
+    branches: [main]
+    paths: ["index.html", "data/**", "desktop/**", ".github/workflows/desktop-release.yml"]
   workflow_dispatch:
 permissions:
   contents: write
@@ -46,7 +49,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: desktop
-          tagName: ${{ github.ref_type == 'tag' && github.ref_name || 'desktop-v__VERSION__' }}
+          tagName: desktop-v__VERSION__
           releaseName: "Texas Earth desktop v__VERSION__"
           releaseBody: |
             Desktop build of Texas Earth (same features as https://nousentllc.github.io/texas-earth/).

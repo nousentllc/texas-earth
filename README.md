@@ -35,7 +35,7 @@ pip install openpyxl && python3 tools/build_ercot_queue.py
 cd desktop && npm install && npm run build
 ```
 
-New releases are built by GitHub Actions (`.github/workflows/desktop-release.yml`) when a `desktop-v*` tag is pushed.
+GitHub Actions (`.github/workflows/desktop-release.yml`) rebuilds the installers whenever the app's files change on `main` and attaches them to the release `desktop-v<version>`. Bump `version` in `desktop/src-tauri/tauri.conf.json` to start a new release.
 
 ## Running locally
 
