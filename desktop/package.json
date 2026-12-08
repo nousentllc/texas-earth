@@ -1,0 +1,16 @@
+{
+  "name": "texas-earth-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Texas Earth desktop app (Tauri shell around ../index.html)",
+  "scripts": {
+    "prepare-dist": "node prepare.mjs",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.12.6",
+    "cesium": "1.147.0",
+    "shpjs": "4.0.4"
+  }
+}

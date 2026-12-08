@@ -23,6 +23,20 @@ An open, browser-based 3D globe for Texas siting and land work, built on CesiumJ
 pip install openpyxl && python3 tools/build_ercot_queue.py
 ```
 
+## Desktop app
+
+`desktop/` wraps the same page in a small native app ([Tauri](https://tauri.app)), using the system's built-in web engine: about 8–10 MB, no browser and no local server needed, and the 3D engine is bundled rather than loaded from a CDN. Imagery and layers still stream from the internet. In the app, exports open a native Save dialog.
+
+**Download:** the [Releases](https://github.com/nousentllc/texas-earth/releases) page has installers for macOS (Apple Silicon `aarch64` / Intel `x64` .dmg), Windows (.msi / setup .exe) and Linux (.deb / .rpm / .AppImage). The builds are not code-signed. On macOS, right-click the app and choose **Open** the first time, or run `xattr -cr "/Applications/Texas Earth.app"`. On Windows, choose **More info → Run anyway** in SmartScreen.
+
+**Build it yourself:** install [Rust](https://rustup.rs) and Node 20+, then:
+
+```
+cd desktop && npm install && npm run build
+```
+
+New releases are built by GitHub Actions (`.github/workflows/desktop-release.yml`) when a `desktop-v*` tag is pushed.
+
 ## Running locally
 
 Serve the folder over http. Browsers won't run Cesium's module workers from `file://`.

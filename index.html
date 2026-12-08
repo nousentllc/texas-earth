@@ -830,7 +830,15 @@ $('#xclr').onclick = () => {
   if ($('#xclr').dataset.arm) { places = []; savePlaces(); delete $('#xclr').dataset.arm; $('#xclr').textContent = 'Clear'; }
   else { $('#xclr').dataset.arm = 1; $('#xclr').textContent = 'Confirm clear'; setTimeout(() => { delete $('#xclr').dataset.arm; $('#xclr').textContent = 'Clear'; }, 3000); }
 };
-function download(blob, name){ const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
+async function download(blob, name){
+  const T = window.__TAURI__;                         // desktop app: native Save dialog
+  if (T && T.dialog && T.fs) {
+    try { const path = await T.dialog.save({ defaultPath: name }); if (!path) return;
+      await T.fs.writeFile(path, new Uint8Array(await blob.arrayBuffer())); toast('Saved ' + String(path).split(/[\\/]/).pop()); }
+    catch (e) { toast('Could not save: ' + (e.message || e)); }
+    return;
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
 const xesc = s => String(s).replace(/[<>&'"]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;',"'":'&apos;','"':'&quot;'}[c]));
 $('#xkml').onclick = () => {
   if (!places.length) return toast('No places to export');
@@ -925,6 +933,12 @@ viewer.selectedEntityChanged.addEventListener(showInfo);
 scene.postRender.addEventListener(() => { if (viewer.selectedEntity) showInfo(); });
 $('#iclose').onclick = () => { viewer.selectedEntity = undefined; };
 $('#izoom').onclick = () => { const e = viewer.selectedEntity; if (e) viewer.flyTo(e, { offset: new C.HeadingPitchRange(0, -1.2, 1500) }).catch(() => {}); };
+
+/* ---------- desktop app: open web links in the system browser ---------- */
+if (window.__TAURI__ && window.__TAURI__.opener) document.addEventListener('click', e => {
+  const l = e.target.closest && e.target.closest('a[href^="http"]');
+  if (l) { e.preventDefault(); window.__TAURI__.opener.openUrl(l.href); }
+});
 
 /* ---------- misc ---------- */
 function store(k, v){ try { localStorage.setItem('txearth.' + k, JSON.stringify(v)); } catch (_) {} }

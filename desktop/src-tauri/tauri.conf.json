@@ -1,0 +1,35 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Texas Earth",
+  "version": "0.1.0",
+  "identifier": "com.nousenterprises.texasearth",
+  "build": {
+    "frontendDist": "../dist",
+    "beforeBuildCommand": "node prepare.mjs",
+    "beforeDevCommand": "node prepare.mjs"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Texas Earth",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 800,
+        "minHeight": 560,
+        "dragDropEnabled": false
+      }
+    ],
+    "security": { "csp": null }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Utility",
+    "shortDescription": "Open 3D globe for Texas siting and land work",
+    "longDescription": "Texas Earth: historical aerial imagery, parcels, surveys, wells, pipelines, transmission, the ERCOT interconnection queue, terrain, and KMZ/KML import, from public data.",
+    "copyright": "© Nous Enterprises LLC",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
+  }
+}

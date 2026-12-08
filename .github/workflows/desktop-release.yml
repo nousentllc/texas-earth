@@ -1,0 +1,58 @@
+# Builds the Texas Earth desktop app for macOS (Apple Silicon + Intel), Windows and Linux
+# and attaches the installers to a GitHub Release. Runs when a tag like desktop-v0.1.0 is
+# pushed, or by hand from the Actions tab. It only builds and uploads; it never commits.
+name: Desktop release
+on:
+  push:
+    tags: ["desktop-v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            args: --target aarch64-apple-darwin
+          - platform: macos-latest
+            args: --target x86_64-apple-darwin
+          - platform: windows-latest
+            args: ""
+          - platform: ubuntu-22.04
+            args: ""
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ startsWith(matrix.platform, 'macos') && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - name: Linux build dependencies
+        if: startsWith(matrix.platform, 'ubuntu')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - name: Install app tooling
+        working-directory: desktop
+        run: npm ci
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: desktop
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || 'desktop-v__VERSION__' }}
+          releaseName: "Texas Earth desktop v__VERSION__"
+          releaseBody: |
+            Desktop build of Texas Earth (same features as https://nousentllc.github.io/texas-earth/).
+            macOS: download the .dmg for your chip (aarch64 = Apple Silicon, x64 = Intel). The app is not code-signed,
+            so the first time, right-click the app and choose Open (or run `xattr -cr "/Applications/Texas Earth.app"`).
+            Windows: the .msi or -setup.exe. Linux: .deb, .rpm or .AppImage.
+          releaseDraft: false
+          prerelease: false
+          args: ${{ matrix.args }}
