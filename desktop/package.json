@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "description": "Texas Earth desktop app (Tauri shell around ../index.html)",
   "scripts": {
+    "tauri": "tauri",
     "prepare-dist": "node prepare.mjs",
     "dev": "tauri dev",
     "build": "tauri build"
